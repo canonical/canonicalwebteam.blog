@@ -11,6 +11,7 @@ from canonicalwebteam import image_template
 
 # Local
 from canonicalwebteam.blog import Wordpress
+from canonicalwebteam.blog.wordpress import unescape_name
 
 BYPASS_CLOUDINARY_CLASS = "wp-bypass-cloudinary"
 
@@ -104,6 +105,13 @@ class BlogAPI(Wordpress):
         """
 
         if "_embedded" in article:
+            # WordPress returns term and author names HTML-encoded
+            for terms in article["_embedded"].get("wp:term") or []:
+                for term in terms or []:
+                    unescape_name(term)
+            for author in article["_embedded"].get("author") or []:
+                unescape_name(author)
+
             article["image"] = article["_embedded"].get(
                 "wp:featuredmedia", [None]
             )[0]
@@ -217,8 +225,8 @@ class BlogAPI(Wordpress):
         if isinstance(yoast_head_json, list):
             yoast_head_json = {}
         # if there is no meta description, use the excerpt
-        article["meta_description"] = yoast_head_json.get(
-            "description", article["excerpt"]["raw"]
+        article["meta_description"] = html.unescape(
+            yoast_head_json.get("description", article["excerpt"]["raw"])
         )
 
         return article
