@@ -43,6 +43,17 @@ class TestWordpressNames(unittest.TestCase):
 
         self.assertEqual(tag["name"], "AI & ML")
 
+    def test_get_tag_by_slug_decodes_tag_page_name(self):
+        # canonical/canonical.com#3183: /blog/tag/security-compliance
+        with patch.object(
+            self.api,
+            "request",
+            return_value=_response([{"name": "security &amp; compliance"}]),
+        ):
+            tag = self.api.get_tag_by_slug("security-compliance")
+
+        self.assertEqual(tag["name"], "security & compliance")
+
     def test_get_categories_decodes_names(self):
         with patch.object(
             self.api,
@@ -82,7 +93,10 @@ class TestArticleNames(unittest.TestCase):
                 "author": [{"name": "O&#8217;Brien"}],
                 "wp:term": [
                     [{"name": "Cloud &amp; server"}],
-                    [{"name": "AI &amp; ML"}],
+                    [
+                        {"name": "AI &amp; ML"},
+                        {"name": "security &amp; compliance"},
+                    ],
                     [],
                     [{"name": "Kernel &amp; drivers"}],
                 ],
@@ -94,8 +108,10 @@ class TestArticleNames(unittest.TestCase):
         self.assertEqual(article["author"]["name"], "O’Brien")
         self.assertEqual(article["display_category"]["name"], "Cloud & server")
         self.assertEqual(article["group"]["name"], "Kernel & drivers")
+        # The tag chips on the article page come from wp:term[1]
         self.assertEqual(
-            article["_embedded"]["wp:term"][1][0]["name"], "AI & ML"
+            [t["name"] for t in article["_embedded"]["wp:term"][1]],
+            ["AI & ML", "security & compliance"],
         )
         self.assertEqual(article["meta_description"], "What’s new")
 
