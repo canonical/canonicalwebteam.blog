@@ -1,3 +1,4 @@
+7.4.3: Fix HTML entities from WordPress (e.g. `&amp;`, `&#8217;`) showing on blog pages in tag, category, group and author names and in meta descriptions. Names returned by the tag, category, group and user getters, the names embedded in articles, and `meta_description` are now decoded.
 7.4.2: Fix 500 error (`IndexError`) on articles/tags whose embedded `wp:term` has fewer than 4 taxonomy arrays, by guarding the group-extraction lookup in a try/except instead of indexing unconditionally.
 7.4.1: Fix RSS feeds failing W3C validation by no longer emitting an `<author>` element with the author's name instead of an email (WordPress doesn't expose author emails). The author's name is now exposed via `<dc:creator>` instead.
 7.4.0: Serve an image in article content as-is instead of proxying through Cloudinary when its WordPress block carries the `wp-bypass-cloudinary` CSS class, since Cloudinary truncates animated images it transforms on the fly to 100 frames.

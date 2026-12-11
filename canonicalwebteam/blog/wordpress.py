@@ -1,4 +1,5 @@
 import base64
+import html
 import re
 from string import ascii_lowercase, ascii_uppercase
 from urllib.parse import quote, unquote, urlencode
@@ -17,6 +18,24 @@ from .constants import (
 
 class NotFoundError(Exception):
     pass
+
+
+def unescape_name(item):
+    """Decode the HTML entities WordPress puts in an item's name
+
+    WordPress returns names of tags, categories, groups and users
+    HTML-encoded (e.g. "Cloud &amp; server"). Templates autoescape them,
+    so the entities would show on the page.
+
+    :param item: A WordPress object, or None
+
+    :returns: The same object, with its name decoded
+    """
+
+    if isinstance(item, dict) and isinstance(item.get("name"), str):
+        item["name"] = html.unescape(item["name"])
+
+    return item
 
 
 class Wordpress:
@@ -110,6 +129,14 @@ class Wordpress:
             raise NotFoundError(f"No items returned from {response.url}")
 
         return response.json()[0]
+
+    def _get_named_item(self, endpoint, params={}, embed=True, fields=None):
+        """Get the first tag, category, group or user, with its name
+        decoded"""
+
+        return unescape_name(
+            self.get_first_item(endpoint, params, embed=embed, fields=fields)
+        )
 
     def get_articles(
         self,
@@ -213,16 +240,16 @@ class Wordpress:
             return {}
 
     def get_tag_by_id(self, id):
-        return self.request(
-            f"tags/{id}", embed=False, fields=TAG_FIELDS
-        ).json()
+        return unescape_name(
+            self.request(f"tags/{id}", embed=False, fields=TAG_FIELDS).json()
+        )
 
     def get_tag_by_slug(self, slug):
         sanitized_slug = self._sanitize_slug_decode(slug)
         if not sanitized_slug:
             return {}
         try:
-            return self.get_first_item(
+            return self._get_named_item(
                 "tags",
                 {"slug": sanitized_slug},
                 embed=False,
@@ -233,26 +260,28 @@ class Wordpress:
 
     def get_tag_by_name(self, name):
         try:
-            return self.get_first_item(
+            return self._get_named_item(
                 "tags", {"search": name}, embed=False, fields=TAG_FIELDS
             )
         except NotFoundError:
             return {}
 
     def get_categories(self):
-        return self.request(
+        categories = self.request(
             "categories",
             {"per_page": 100},
             embed=False,
             fields=CATEGORY_FIELDS,
         ).json()
 
+        return [unescape_name(category) for category in categories]
+
     def get_group_by_slug(self, slug):
         sanitized_slug = self._sanitize_slug_decode(slug)
         if not sanitized_slug:
             return {}
         try:
-            return self.get_first_item(
+            return self._get_named_item(
                 "group",
                 {"slug": sanitized_slug},
                 embed=False,
@@ -262,16 +291,18 @@ class Wordpress:
             return {}
 
     def get_group_by_id(self, id):
-        return self.request(
-            f"group/{str(id)}", embed=False, fields=CATEGORY_FIELDS
-        ).json()
+        return unescape_name(
+            self.request(
+                f"group/{str(id)}", embed=False, fields=CATEGORY_FIELDS
+            ).json()
+        )
 
     def get_category_by_slug(self, slug):
         sanitized_slug = self._sanitize_slug_decode(slug)
         if not sanitized_slug:
             return {}
         try:
-            return self.get_first_item(
+            return self._get_named_item(
                 "categories",
                 {"slug": sanitized_slug},
                 embed=False,
@@ -281,9 +312,11 @@ class Wordpress:
             return {}
 
     def get_category_by_id(self, id):
-        return self.request(
-            f"categories/{str(id)}", embed=False, fields=CATEGORY_FIELDS
-        ).json()
+        return unescape_name(
+            self.request(
+                f"categories/{str(id)}", embed=False, fields=CATEGORY_FIELDS
+            ).json()
+        )
 
     def get_media(self, id):
         return self.request(f"media/{str(id)}", embed=False).json()
@@ -293,7 +326,7 @@ class Wordpress:
         if not sanitized_slug:
             return {}
         try:
-            return self.get_first_item(
+            return self._get_named_item(
                 "users",
                 {"slug": sanitized_slug},
                 embed=False,
@@ -303,9 +336,11 @@ class Wordpress:
             return {}
 
     def get_user_by_id(self, id):
-        return self.request(
-            (f"users/{str(id)}"), embed=False, fields=USER_FIELDS
-        ).json()
+        return unescape_name(
+            self.request(
+                (f"users/{str(id)}"), embed=False, fields=USER_FIELDS
+            ).json()
+        )
 
     def _sanitize_slug_decode(self, slug):
         """
