@@ -13,6 +13,7 @@ from canonicalwebteam import image_template
 from canonicalwebteam.blog import Wordpress
 
 BYPASS_CLOUDINARY_CLASS = "wp-bypass-cloudinary"
+PRIVATE_HOSTS = {"localhost", "127.0.0.1"}
 
 
 class BlogAPI(Wordpress):
@@ -127,22 +128,8 @@ class BlogAPI(Wordpress):
             article["date"] = article_date.strftime("%-d %B %Y")
 
         if "excerpt" in article and "rendered" in article["excerpt"]:
-            article["excerpt"]["raw"] = self._strip_excerpt(
+            article["excerpt"]["raw"] = trim_excerpt(
                 article["excerpt"]["rendered"]
-            )[:340]
-
-            # If the excerpt doesn't end before 340 characters, add ellipsis
-            raw_article = article["excerpt"]["raw"]
-            # split at the last 3 characters
-            raw_article_start = raw_article[:-3]
-            raw_article_end = raw_article[-3:]
-            # for the last 3 characters replace any part of […]
-            raw_article_end = raw_article_end.replace("[", "")
-            raw_article_end = raw_article_end.replace("…", "")
-            raw_article_end = raw_article_end.replace("]", "")
-            # join it back up
-            article["excerpt"]["raw"] = "".join(
-                [raw_article_start, raw_article_end, " […]"]
             )
 
         if (
@@ -237,15 +224,7 @@ class BlogAPI(Wordpress):
         return content.replace(url, new_url)
 
     def _strip_excerpt(self, raw_html):
-        """Remove tags from a html string
-
-        :param raw_html: The HTML to strip
-
-        :returns: The stripped string
-        """
-        clean_regex = re.compile("<.*?>")
-        clean_text = re.sub(clean_regex, "", raw_html)
-        return html.unescape(clean_text).replace("\n", "")
+        return strip_excerpt(raw_html)
 
     def _get_month_name(self, month_index):
         """
@@ -262,78 +241,104 @@ class BlogAPI(Wordpress):
         height=None,
         use_e_sharpen=False,
     ):
-        """Apply image template to the img tags
+        return apply_image_template(content, width, height, use_e_sharpen)
 
-        :param content: String to replace url
-        :param width: Default width of the image
-        :param height: Default height of the image
 
-        :returns: HTML images templated
-        """
+def strip_excerpt(raw_html):
+    """Remove tags from a html string"""
+    clean_text = re.sub(re.compile("<.*?>"), "", raw_html)
+    return html.unescape(clean_text).replace("\n", "")
 
-        soup = BeautifulSoup(content, "html.parser")
-        for image in soup.findAll("img"):
-            image_url = image.get("src")
 
-            if not image_url:
-                continue
+def trim_excerpt(raw_html):
+    """Plain text cut to 340 characters, always ending in " […]"."""
+    excerpt = strip_excerpt(raw_html)[:340]
+    # Drop any part of a "[…]" already in the last 3 characters
+    end = excerpt[-3:].replace("[", "").replace("…", "").replace("]", "")
+    return "".join([excerpt[:-3], end, " […]"])
 
-            parsed = urlparse(image_url)
-            if parsed.scheme not in ["http", "https"] or not parsed.netloc:
-                continue
 
-            # Try to get width from the 'width' attribute
-            img_width = (
-                image.get("width")
-                if image.get("width") is not None
-                and image.get("width").isdigit()
-                else None
-            )
+def is_private_url(url, private_hosts=None):
+    """Hosts Cloudinary cannot fetch from, such as a local CMS."""
+    return urlparse(url).hostname in (private_hosts or PRIVATE_HOSTS)
 
-            # If not found, try to get width from the 'style' attribute
-            if img_width is None and image.has_attr("style"):
-                match = re.search(r"width\s*:\s*(\d+)px", image["style"])
-                if match:
-                    img_width = match.group(1)
 
-            img_height = (
-                image.get("height")
-                if image.get("height") is not None
-                and image.get("height").isdigit()
-                else None
-            )
+def apply_image_template(
+    content, width, height=None, use_e_sharpen=False, private_hosts=None
+):
+    """Apply image template to the img tags
 
-            # If not found, try to get height from the 'style' attribute
-            if img_height is None and image.has_attr("style"):
-                match = re.search(r"height\s*:\s*(\d+)px", image["style"])
-                if match:
-                    img_height = match.group(1)
+    :param content: String to replace url
+    :param width: Default width of the image
+    :param height: Default height of the image
+    :param private_hosts: Hosts to send straight to the browser instead of
+        Cloudinary. Defaults to localhost and 127.0.0.1.
 
-            # The "Additional CSS Class(es)" field on the WordPress Image
-            # block is applied to the block's wrapping element (e.g. a
-            # <figure>), not to the <img> tag itself, so check both.
-            image_classes = image.get("class") or []
-            parent_classes = (
-                image.parent.get("class") or [] if image.parent else []
-            )
-            bypass_cloudinary = BYPASS_CLOUDINARY_CLASS in (
-                image_classes + parent_classes
-            )
+    :returns: HTML images templated
+    """
 
-            new_image = BeautifulSoup(
-                image_template(
-                    url=image_url,
-                    alt="",
-                    width=img_width or width,
-                    height=img_height or height,
-                    hi_def=True,
-                    fill=True,
-                    e_sharpen=use_e_sharpen,
-                    loading="lazy",
-                    bypass_cloudinary=bypass_cloudinary,
-                ),
-                "html.parser",
-            )
-            image.replace_with(new_image)
+    soup = BeautifulSoup(content, "html.parser")
+    for image in soup.find_all("img"):
+        image_url = image.get("src")
 
-        return str(soup)
+        if not image_url:
+            continue
+
+        parsed = urlparse(image_url)
+        if parsed.scheme not in ["http", "https"] or not parsed.netloc:
+            continue
+
+        # Try to get width from the 'width' attribute
+        img_width = (
+            image.get("width")
+            if image.get("width") is not None and image.get("width").isdigit()
+            else None
+        )
+
+        # If not found, try to get width from the 'style' attribute
+        if img_width is None and image.has_attr("style"):
+            match = re.search(r"width\s*:\s*(\d+)px", image["style"])
+            if match:
+                img_width = match.group(1)
+
+        img_height = (
+            image.get("height")
+            if image.get("height") is not None
+            and image.get("height").isdigit()
+            else None
+        )
+
+        # If not found, try to get height from the 'style' attribute
+        if img_height is None and image.has_attr("style"):
+            match = re.search(r"height\s*:\s*(\d+)px", image["style"])
+            if match:
+                img_height = match.group(1)
+
+        # The "Additional CSS Class(es)" field on the WordPress Image
+        # block is applied to the block's wrapping element (e.g. a
+        # <figure>), not to the <img> tag itself, so check both.
+        image_classes = image.get("class") or []
+        parent_classes = (
+            image.parent.get("class") or [] if image.parent else []
+        )
+        bypass_cloudinary = BYPASS_CLOUDINARY_CLASS in (
+            image_classes + parent_classes
+        ) or is_private_url(image_url, private_hosts)
+
+        new_image = BeautifulSoup(
+            image_template(
+                url=image_url,
+                alt="",
+                width=img_width or width,
+                height=img_height or height,
+                hi_def=True,
+                fill=True,
+                e_sharpen=use_e_sharpen,
+                loading="lazy",
+                bypass_cloudinary=bypass_cloudinary,
+            ),
+            "html.parser",
+        )
+        image.replace_with(new_image)
+
+    return str(soup)

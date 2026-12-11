@@ -99,6 +99,60 @@ newer pinned post displaces it from the featured panel, rather than descending
 into the list. The single-article lookup honours it so the featured link does not
 404; related articles stay scoped to `category_ids`.
 
+### Reading posts from the sites CMS
+
+Since 8.0.0 the blog can read its posts from the sites CMS (Wagtail)
+instead of WordPress. Swap the two classes; the blueprint, routes and
+template context stay the same:
+
+```python3
+from canonicalwebteam.blog import CmsBlogAPI, CmsBlogViews, build_blueprint
+
+blog = build_blueprint(
+    CmsBlogViews(
+        api=CmsBlogAPI(
+            session=session,
+            api_url="https://cms.example.com/api/v3/blog",
+        ),
+        categories=["canonical-blog"],
+        featured_categories=["announcements"],
+        tags=[],
+        excluded_tags=["not-ubuntu"],
+        per_page=16,
+    )
+)
+```
+
+Every filter uses slugs, not WordPress IDs. In templates, `article.tags` is
+a list of tag slugs (`{% if "maas" in article.tags %}`), and authors and
+groups are told apart by `slug`. Each list filter matches any of its values.
+
+`CmsBlogAPI` also takes `timeout` (default 10 seconds), `default_avatar_url`
+(used for authors without a photo) and `private_hosts` (hosts whose images
+skip Cloudinary; `localhost` and `127.0.0.1` by default). Feeds ask the CMS
+for bodies with `include=body`; there is no separate feed endpoint.
+
+Differences from the WordPress backend:
+
+- Content-type categories (webinars, events, case studies) are not in the
+  CMS: `?category=` filters are ignored and `/events-and-webinars` is empty.
+- There is no page-status filter: the CMS only serves live, public posts.
+- Tag and topic pages show posts with that tag. The CMS reads repeated `tag`
+  values as "any of", so a site's own `tags` scope cannot be combined with
+  them: the tag replaces it. Categories and excluded tags still apply.
+- An HTTP error from the CMS other than 404 (or a WordPress pagination 400)
+  is shown as a 502 rather than a 500. This applies to both backends.
+- There is no `article.display_category`, so templates show their default
+  label, and no `article.author.id`.
+- Images are the CMS's original files. They still go through Cloudinary,
+  except files on `private_hosts` (localhost by default), which Cloudinary
+  cannot fetch.
+- `get_sitemap_entries()` returns each post's slug and last change, for a
+  sitemap of only the site's own posts. `CmsBlogViews` does not build the
+  XML; each site keeps its own sitemap views.
+
+The WordPress classes are unchanged, so a site can switch back.
+
 ## Testing
 
 All tests can be run with `./setup.py test`.

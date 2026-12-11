@@ -32,6 +32,12 @@ class StubViews:
             resp._content = b"{}"
             resp.headers = {"Content-Type": "application/json"}
             raise requests.exceptions.HTTPError(response=resp)
+        if slug == "http422":
+            resp = requests.Response()
+            resp.status_code = 422
+            resp._content = b'{"detail":"Validation failed"}'
+            resp.headers = {"Content-Type": "application/problem+json"}
+            raise requests.exceptions.HTTPError(response=resp)
         if slug == "reqexc":
             raise requests.exceptions.RequestException("generic")
         # default: return some context to render
@@ -60,13 +66,13 @@ class TestBlueprintErrorHandlers(unittest.TestCase):
         resp = self.client.get("/tag/invalid-page")
         self.assertEqual(resp.status_code, 404)
 
-    def test_bad_json_unmapped_results_in_500(self):
+    def test_bad_json_unmapped_results_in_502(self):
         resp = self.client.get("/tag/bad-json")
-        self.assertEqual(resp.status_code, 500)
+        self.assertEqual(resp.status_code, 502)
 
-    def test_no_response_re_raises_results_in_500(self):
+    def test_no_response_results_in_502(self):
         resp = self.client.get("/tag/no-response")
-        self.assertEqual(resp.status_code, 500)
+        self.assertEqual(resp.status_code, 502)
 
     def test_timeout_returns_504(self):
         resp = self.client.get("/tag/timeout")
