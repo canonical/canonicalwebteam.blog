@@ -31,7 +31,7 @@ class CmsBlogAPI:
     def __init__(
         self,
         session,
-        api_url="http://localhost:8000/api/v3/blog",
+        api_url,
         use_image_template=True,
         thumbnail_width=330,
         thumbnail_height=185,
@@ -39,8 +39,12 @@ class CmsBlogAPI:
         default_avatar_url=DEFAULT_AVATAR_URL,
         private_hosts=None,
     ):
+        if not api_url or not api_url.strip():
+            raise ValueError(
+                "api_url is required, e.g. https://cms.example.com/api/v3/blog"
+            )
         self.session = session
-        self.api_url = api_url.rstrip("/")
+        self.api_url = api_url.strip().rstrip("/")
         self.use_image_template = use_image_template
         self.thumbnail_width = thumbnail_width
         self.thumbnail_height = thumbnail_height

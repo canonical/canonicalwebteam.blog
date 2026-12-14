@@ -127,7 +127,9 @@ Every filter uses slugs, not WordPress IDs. In templates, `article.tags` is
 a list of tag slugs (`{% if "maas" in article.tags %}`), and authors and
 groups are told apart by `slug`. Each list filter matches any of its values.
 
-`CmsBlogAPI` also takes `timeout` (default 10 seconds), `default_avatar_url`
+`api_url` is required: there is no default CMS address, so a missing
+setting fails at start-up instead of calling the wrong host. `CmsBlogAPI`
+also takes `timeout` (default 10 seconds), `default_avatar_url`
 (used for authors without a photo) and `private_hosts` (hosts whose images
 skip Cloudinary; `localhost` and `127.0.0.1` by default). Feeds ask the CMS
 for bodies with `include=body`; there is no separate feed endpoint.

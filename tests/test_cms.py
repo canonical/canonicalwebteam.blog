@@ -56,6 +56,25 @@ class TestCmsBlogAPI(TestCase):
         self.session = MagicMock()
         self.api = CmsBlogAPI(session=self.session, api_url=API_URL)
 
+    def test_api_url_is_required(self):
+        with self.assertRaises(TypeError):
+            CmsBlogAPI(session=self.session)
+
+        for api_url in ["", "   ", None]:
+            with self.subTest(api_url=api_url):
+                with self.assertRaises(ValueError):
+                    CmsBlogAPI(session=self.session, api_url=api_url)
+
+    def test_api_url_trailing_slash_is_ignored(self):
+        api = CmsBlogAPI(session=self.session, api_url=f"{API_URL}/ ")
+        self.session.get.return_value = response({"count": 0, "items": []})
+
+        api.get_articles()
+
+        self.assertEqual(
+            self.session.get.call_args.args[0], f"{API_URL}/posts/"
+        )
+
     def test_get_articles_pages_and_filters(self):
         self.session.get.return_value = response(
             {"count": 25, "items": [make_post()]}
