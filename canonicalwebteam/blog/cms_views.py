@@ -350,11 +350,13 @@ class CmsBlogViews:
         for article in articles:
             entry = FeedEntry()
             entry.load_extension("dc")
-            # feedgen XML-escapes; _to_article html.escapes for templates.
-            # Unescape here so the feed isn't double-escaped.
+            # feedgen XML-escapes its input. _to_article HTML-escapes the
+            # title and excerpt for the templates, so undo that here or the
+            # feed is escaped twice. The body is HTML from the CMS that is
+            # never escaped, so it is passed through untouched.
             entry.title(html.unescape(article["title"]["rendered"]))
             entry.description(html.unescape(article["excerpt"]["rendered"]))
-            entry.content(html.unescape(article["content"]["rendered"]))
+            entry.content(article["content"]["rendered"])
             if article["author"]:
                 entry.dc.dc_creator(article["author"]["name"])
             entry.link(href=f"{url_root}/{self.blog_path}/{article['slug']}")

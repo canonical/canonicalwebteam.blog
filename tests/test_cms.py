@@ -1,4 +1,5 @@
 # Standard library
+import xml.etree.ElementTree as ET
 from unittest import TestCase
 from unittest.mock import MagicMock
 
@@ -10,6 +11,7 @@ import requests
 from canonicalwebteam.blog import CmsBlogAPI, CmsBlogViews
 
 API_URL = "https://cms.example.com/api/v3/blog"
+CONTENT_NS = "http://purl.org/rss/1.0/modules/content/"
 
 
 def make_post(slug="maas", **fields):
@@ -543,7 +545,7 @@ class TestFeeds(TestCase):
         )
 
     def cms_post(self, **fields):
-        return make_post(body_html="<p>Hi</p>", **fields)
+        return make_post(**{"body_html": "<p>Hi</p>", **fields})
 
     def test_index_feed_renders_the_cms_articles(self):
         self.session.get.return_value = response(
@@ -559,6 +561,32 @@ class TestFeeds(TestCase):
         self.assertIn("<dc:creator>Jane</dc:creator>", rss)
         self.assertIn("<category>MAAS</category>", rss)
         self.assertIn("/blog/maas", rss)
+
+    def test_feed_text_round_trips_through_the_xml(self):
+        """What a feed reader decodes equals what the CMS sent."""
+        body = "<p>Use <code>&lt;div&gt;</code> and Fish &amp; Chips</p>"
+        self.session.get.return_value = response(
+            {
+                "count": 1,
+                "items": [
+                    self.cms_post(
+                        title="Fish & Chips <b>",
+                        excerpt="A & B",
+                        body_html=body,
+                    )
+                ],
+            }
+        )
+
+        with self.app.test_request_context("/blog/feed"):
+            rss = self.views.get_index_feed(uri="", path="/blog/feed")
+
+        item = ET.fromstring(rss).find("./channel/item")
+        content = item.find(f"{{{CONTENT_NS}}}encoded").text
+        self.assertEqual(item.find("title").text, "Fish & Chips <b>")
+        self.assertEqual(item.find("description").text, "A & B")
+        # Not unescaped: &lt;div&gt; must stay a code sample, not a tag.
+        self.assertEqual(content, body)
 
     def test_index_feed_asks_for_bodies(self):
         self.session.get.return_value = response({"count": 0, "items": []})
